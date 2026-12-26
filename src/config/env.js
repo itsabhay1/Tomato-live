@@ -2,6 +2,14 @@ import { z } from 'zod';
 
 const durations = { s: 1, m: 60, h: 3600, d: 86400 };
 const schema = z.object({
+  RIDER_REDIS_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/).default('tomato'),
+  RIDER_OFFLINE_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  RIDER_LOCATION_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(120),
+  RIDER_STALE_CLEANUP_INTERVAL_MS: z.coerce.number().int().min(100).max(3600000).default(10000),
+  RIDER_STALE_CLEANUP_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(200),
+  DISPATCH_SEARCH_RADIUS_KM: z.coerce.number().positive().max(100).default(5),
+  DISPATCH_MAX_CANDIDATES: z.coerce.number().int().min(1).max(500).default(50),
+  DISPATCH_MAX_GEO_SCAN: z.coerce.number().int().min(1).max(2000).default(500),
   PAYMENT_WEBHOOK_SECRET: z.union([
     z.literal(''), z.string().min(16).max(1024).refine(value => value === value.trim()),
   ]).optional(),
@@ -27,7 +35,11 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).default('info'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
-}).refine(env => env.NODE_ENV === 'test' || env.BCRYPT_ROUNDS >= 12, { path: ['BCRYPT_ROUNDS'] });
+}).refine(env => env.NODE_ENV === 'test' || env.BCRYPT_ROUNDS >= 12, { path: ['BCRYPT_ROUNDS'] })
+  .refine(env => env.RIDER_LOCATION_TTL_SECONDS >= env.RIDER_OFFLINE_TIMEOUT_SECONDS,
+    { path: ['RIDER_LOCATION_TTL_SECONDS'] })
+  .refine(env => env.DISPATCH_MAX_GEO_SCAN >= env.DISPATCH_MAX_CANDIDATES,
+    { path: ['DISPATCH_MAX_GEO_SCAN'] });
 
 export function parseEnv(input) {
   const result = schema.safeParse(input);

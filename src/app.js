@@ -9,9 +9,12 @@ import { healthRouter } from './modules/health.js';
 import { authRouter } from './modules/auth/routes.js';
 import { ordersRouter } from './modules/orders/routes.js';
 import { paymentsRouter } from './modules/payments/routes.js';
+import { ridersRouter } from './modules/riders/routes.js';
+import { createLocationService } from './modules/riders/service.js';
 import { HttpError } from './errors.js';
 
-export function createApp({ pool, redis, env, logger, isClosing = () => false }) {
+export function createApp({ pool, redis, env, logger, isClosing = () => false,
+  locations = createLocationService({ pool, redis, env, logger }) }) {
   const app = express();
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
   app.use((req, res, next) => {
@@ -36,6 +39,7 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false })
   });
   // The webhook authenticates original bytes before any JSON parsing.
   app.use('/api/payments', paymentsRouter(pool, env));
+  app.use('/api/riders', ridersRouter(pool, env, locations));
   app.use(express.json({ limit: '100kb' }));
   if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));
