@@ -1,11 +1,15 @@
+import { randomBytes } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
 
+const input = { DATABASE_URL: 'postgresql://localhost/test', REDIS_URL: 'redis://localhost',
+  JWT_SECRET: randomBytes(32).toString('hex'), NODE_ENV: 'test', BCRYPT_ROUNDS: 4 };
 let deps, api;
 beforeEach(() => {
   deps = {
+    env: parseEnv(input),
     pool: { query: vi.fn().mockResolvedValue({}) },
     redis: { ping: vi.fn().mockResolvedValue('PONG') },
     logger: { info: vi.fn(), error: vi.fn() },
@@ -36,7 +40,10 @@ it.each(['pool', 'redis', 'shutdown'])('returns 503 during %s outage or shutdown
 it('serves Swagger and the specification', async () => {
   await api.get('/docs').redirects(1).expect(200, /Swagger UI/);
   const { body } = await api.get('/docs/openapi.json').expect(200);
-  expect(Object.keys(body.paths)).toEqual(['/health', '/ready']);
+  expect(Object.keys(body.paths)).toEqual(expect.arrayContaining([
+    '/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/me',
+  ]));
+  expect(body.components.securitySchemes.bearerAuth.scheme).toBe('bearer');
 });
 
 it('handles unknown routes and invalid JSON', async () => {
@@ -53,7 +60,6 @@ it('keeps internal errors out of responses and logs', async () => {
 });
 
 it('validates configuration without revealing values', () => {
-  const input = { DATABASE_URL: 'postgresql://localhost/test', REDIS_URL: 'redis://localhost' };
   expect(parseEnv(input).PORT).toBe(3000);
   expect(() => parseEnv({ ...input, PORT: '65536' })).toThrow(/PORT/);
   expect(() => parseEnv({ ...input, REDIS_URL: 'private' }))

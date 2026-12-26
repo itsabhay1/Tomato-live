@@ -4,10 +4,15 @@ import { parseEnv } from './config/env.js';
 import { createConnections } from './infra/connections.js';
 
 const env = parseEnv(process.env);
-const logger = pino({ level: env.LOG_LEVEL });
+const logger = pino({
+  level: env.LOG_LEVEL,
+  redact: ['authorization', 'headers.authorization', 'req.headers.authorization',
+    ...['password', 'password_hash', 'passwordHash', 'token', 'JWT_SECRET'].flatMap(
+      field => [field, '*.' + field, 'req.body.' + field, 'res.body.' + field])],
+});
 const connections = createConnections(env, logger);
 let closing = false;
-const app = createApp({ ...connections, logger, isClosing: () => closing });
+const app = createApp({ ...connections, env, logger, isClosing: () => closing });
 const server = app.listen(env.PORT, error => {
   if (error) {
     logger.error('HTTP listener failed');

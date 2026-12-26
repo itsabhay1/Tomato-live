@@ -1,3 +1,5 @@
+import { authPaths, components } from './modules/auth/openapi.js';
+
 function response(status) {
   return {
     description: status,
@@ -15,8 +17,10 @@ function response(status) {
 
 export const spec = {
   openapi: '3.0.3',
+  components,
   info: { title: 'Tomato Live', version: '0.1.0' },
   paths: {
+    ...authPaths,
     '/health': { get: { summary: 'Process liveness', responses: { 200: response('ok') } } },
     '/ready': { get: {
       summary: 'PostgreSQL and Redis readiness',

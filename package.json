@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.16" },
+  "engines": {
+    "node": ">=22.16"
+  },
   "author": "Abhay Agrawal",
   "scripts": {
     "migrate": "node --env-file-if-exists=.env src/db/migrate.js",
@@ -11,9 +13,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.1.0",
     "ioredis": "^5.6.1",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.16.0",
     "pino": "^10.0.0",
     "swagger-ui-express": "^5.0.1",
