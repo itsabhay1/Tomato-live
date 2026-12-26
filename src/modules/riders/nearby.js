@@ -8,7 +8,7 @@ export function nearbySearch({ store, pool, env, now }) {
     radiusKm: z.number().positive().max(100).default(env.DISPATCH_SEARCH_RADIUS_KM),
     limit: z.int().positive().max(env.DISPATCH_MAX_CANDIDATES).default(env.DISPATCH_MAX_CANDIDATES),
   });
-  return async function findNearbyRiders(options) {
+  return async function findNearbyRiders(options, { orderId } = {}) {
     const query = schema.parse(options);
     let count = Math.min(ceiling, Math.max(16, query.limit * 2));
     for (;;) {
@@ -25,15 +25,30 @@ export function nearbySearch({ store, pool, env, now }) {
         candidates.push({ ...location, distance_km: Number(km) });
       }
       if (candidates.length) {
-        const { rows } = await pool.query(
-          'SELECT id FROM riders WHERE id=ANY($1::uuid[]) AND is_available AND active_load < capacity',
-          [candidates.map(candidate => candidate.rider_id)]);
+        const ids = candidates.map(candidate => candidate.rider_id);
+        // Apply temporary reservations before limiting the window, so saturated
+        // nearby riders cannot hide eligible riders in the next GEO page.
+        const { rows } = orderId ? await pool.query(
+          `SELECT r.id, h.last_attempt FROM riders r
+           CROSS JOIN LATERAL (
+             SELECT max(coalesce(responded_at,expires_at)) AS last_attempt
+             FROM dispatch_offers WHERE order_id=$2 AND rider_id=r.id AND status IN ('EXPIRED','REJECTED')
+           ) h
+           WHERE r.id=ANY($1::uuid[]) AND r.is_available
+             AND r.capacity-r.active_load > (SELECT count(*) FROM dispatch_offers
+               WHERE rider_id=r.id AND status='PENDING' AND expires_at>statement_timestamp())
+             AND (h.last_attempt IS NULL OR h.last_attempt <= statement_timestamp()-$3 * interval '1 ms')`,
+          [ids, orderId, env.DISPATCH_REOFFER_DELAY_MS]) : await pool.query(
+            'SELECT id FROM riders WHERE id=ANY($1::uuid[]) AND is_available AND active_load < capacity', [ids]);
         const eligible = new Set(rows.map(row => row.id));
+        const tried = new Set(rows.filter(row => row.last_attempt).map(row => row.id));
         const time = now();
         const result = candidates.map(c => ({ ...c, age_ms: time - c.last_seen_ms }))
           .filter(c => eligible.has(c.rider_id) && c.age_ms >= 0 && c.age_ms < timeout)
-          .sort((a,b) => a.distance_km - b.distance_km || a.rider_id.localeCompare(b.rider_id));
-        if (result.length >= query.limit || hits.length < count || count === ceiling) {
+          .sort((a,b) => Number(tried.has(a.rider_id)) - Number(tried.has(b.rider_id)) ||
+            a.distance_km - b.distance_km || a.rider_id.localeCompare(b.rider_id));
+        if (eligible.size - tried.size >= query.limit && result.length >= query.limit ||
+            hits.length < count || count === ceiling) {
           return result.slice(0, query.limit);
         }
       } else if (hits.length < count || count === ceiling) return [];

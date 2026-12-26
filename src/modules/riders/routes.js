@@ -3,9 +3,11 @@ import { HttpError } from '../../errors.js';
 import { authenticate, requireRole } from '../auth/access.js';
 import { validate } from '../auth/credentials.js';
 import { coordinates, riderId } from './validation.js';
+import { registerOffers } from '../dispatch/offers.js';
 
 export function ridersRouter(pool, env, locations) {
   const router = Router();
+  registerOffers(router, pool, env);
   router.post('/:id/location', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.locals.receipt = locations.receipt();

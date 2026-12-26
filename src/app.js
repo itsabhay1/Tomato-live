@@ -10,6 +10,7 @@ import { authRouter } from './modules/auth/routes.js';
 import { ordersRouter } from './modules/orders/routes.js';
 import { paymentsRouter } from './modules/payments/routes.js';
 import { ridersRouter } from './modules/riders/routes.js';
+import { offersPath } from './modules/dispatch/offers.js';
 import { createLocationService } from './modules/riders/service.js';
 import { HttpError } from './errors.js';
 
@@ -30,7 +31,8 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false,
   const path = '/api/eval/actors';
   const enabled = env.ENABLE_EVAL_ENDPOINTS === true;
   const spec = enabled
-    ? { ...baseSpec, paths: { ...baseSpec.paths, [path]: evaluationPath(env) } }
+    ? { ...baseSpec, paths: { ...baseSpec.paths, [path]: evaluationPath(env),
+      '/api/riders/{id}/offers': offersPath } }
     : baseSpec;
   app.post(path, (req, res, next) => {
     res.set('Cache-Control', 'no-store');

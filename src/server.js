@@ -4,6 +4,7 @@ import { parseEnv } from './config/env.js';
 import { createConnections } from './infra/connections.js';
 import { createLocationService } from './modules/riders/service.js';
 import { startCleanup } from './modules/riders/cleanup.js';
+import { startDispatch } from './modules/dispatch/worker.js';
 
 const env = parseEnv(process.env);
 const logger = pino({
@@ -17,6 +18,7 @@ const connections = createConnections(env, logger);
 let closing = false;
 const locations = createLocationService({ ...connections, env, logger });
 const stopCleanup = startCleanup(locations, env, logger);
+let dispatch;
 const app = createApp({ ...connections, env, logger, locations, isClosing: () => closing });
 const server = app.listen(env.PORT, error => {
   if (error) {
@@ -25,6 +27,7 @@ const server = app.listen(env.PORT, error => {
     void shutdown();
     return;
   }
+  dispatch = startDispatch({ ...connections, env, logger, locations });
   logger.info({ port: env.PORT }, 'Listening');
 });
 
@@ -34,8 +37,8 @@ async function shutdown() {
   logger.info('Shutting down');
   setTimeout(() => process.exit(1), 10000).unref();
   try {
-    await stopCleanup();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
+    const http = server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
+    await Promise.all([http, stopCleanup(), dispatch?.close()]);
     await connections.close();
     logger.info('Shutdown complete');
   } catch {

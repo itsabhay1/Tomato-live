@@ -49,7 +49,7 @@ export function createLocationService({ pool, redis, env, logger, now = Date.now
   async function cleanupStale() {
     return store.removeStale(await store.staleIds());
   }
-  return { receipt, updateLocation, getRiderLocation, cleanupStale,
+  return { receipt, updateLocation, getRiderLocation, cleanupStale, readLocations: store.readMany,
     findNearbyRiders: nearbySearch({ store, pool, env, now }) };
 }
 

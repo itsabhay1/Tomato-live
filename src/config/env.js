@@ -1,7 +1,23 @@
 import { z } from 'zod';
 
 const durations = { s: 1, m: 60, h: 3600, d: 86400 };
+const integer = (min, max, fallback) => z.coerce.number().int().min(min).max(max).default(fallback);
+const queueKey = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const schema = z.object({
+  DISPATCH_QUEUE_NAME: queueKey.default('order-dispatch'),
+  DISPATCH_QUEUE_PREFIX: queueKey.default('tomato-dispatch'),
+  DISPATCH_WORKER_CONCURRENCY: integer(1, 32, 5),
+  DISPATCH_JOB_ATTEMPTS: integer(1, 10, 5),
+  DISPATCH_JOB_BACKOFF_MS: integer(100, 60000, 1000),
+  DISPATCH_RETRY_DELAY_MS: integer(250, 300000, 5000),
+  DISPATCH_OFFER_TTL_SECONDS: integer(1, 300, 30),
+  DISPATCH_REOFFER_DELAY_MS: integer(1000, 3600000, 60000),
+  DISPATCH_RECOVERY_MS: integer(1000, 3600000, 60000),
+  OUTBOX_POLL_INTERVAL_MS: integer(50, 60000, 500),
+  OUTBOX_BATCH_SIZE: integer(1, 100, 25),
+  OUTBOX_LEASE_SECONDS: integer(5, 600, 30),
+  OUTBOX_RETRY_BASE_MS: integer(100, 60000, 1000),
+  OUTBOX_RETRY_MAX_MS: integer(100, 3600000, 60000),
   RIDER_REDIS_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/).default('tomato'),
   RIDER_OFFLINE_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
   RIDER_LOCATION_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(120),
@@ -35,7 +51,9 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).default('info'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
-}).refine(env => env.NODE_ENV === 'test' || env.BCRYPT_ROUNDS >= 12, { path: ['BCRYPT_ROUNDS'] })
+}).refine(env => env.OUTBOX_RETRY_BASE_MS <= env.OUTBOX_RETRY_MAX_MS, { path: ['OUTBOX_RETRY_MAX_MS'] })
+  .refine(env => env.DISPATCH_RECOVERY_MS >= env.DISPATCH_RETRY_DELAY_MS, { path: ['DISPATCH_RECOVERY_MS'] })
+  .refine(env => env.NODE_ENV === 'test' || env.BCRYPT_ROUNDS >= 12, { path: ['BCRYPT_ROUNDS'] })
   .refine(env => env.RIDER_LOCATION_TTL_SECONDS >= env.RIDER_OFFLINE_TIMEOUT_SECONDS,
     { path: ['RIDER_LOCATION_TTL_SECONDS'] })
   .refine(env => env.DISPATCH_MAX_GEO_SCAN >= env.DISPATCH_MAX_CANDIDATES,
