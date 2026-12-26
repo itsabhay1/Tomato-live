@@ -37,10 +37,14 @@ async function insertActor(client, actor, hash) {
 }
 
 // A supplied client must already be inside a caller-owned transaction.
-export async function provisionActor(pool, env, input, { client, tokenOnly = false } = {}) {
+export async function provisionActor(pool, env, input, {
+  client, tokenOnly = false, savepoint = true,
+} = {}) {
   const actor = validate(actorSchema, input);
   if (tokenOnly !== (actor.password === undefined)) throw new HttpError(400, 'INVALID_REQUEST');
   const hash = tokenOnly ? await inaccessibleHash(env) : await hashPassword(actor.password, env);
+  // Atomic batches abort the entire outer transaction on the first failure.
+  if (client && !savepoint) return insertActor(client, actor, hash);
   const db = client ?? await pool.connect();
   try {
     await db.query(client ? 'SAVEPOINT provision_actor' : 'BEGIN');

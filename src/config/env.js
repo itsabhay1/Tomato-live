@@ -2,6 +2,12 @@ import { z } from 'zod';
 
 const durations = { s: 1, m: 60, h: 3600, d: 86400 };
 const schema = z.object({
+  ENABLE_EVAL_ENDPOINTS: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+  EVAL_MAX_RIDERS: z.coerce.number().int().positive().default(1000),
+  EVAL_MAX_RESTAURANTS: z.coerce.number().int().positive().default(500),
+  EVAL_MAX_CUSTOMERS: z.coerce.number().int().positive().default(1000),
+  EVAL_MAX_TOTAL: z.coerce.number().int().positive().default(2000),
+  EVAL_MAX_RIDER_CAPACITY: z.coerce.number().int().min(1).max(2147483647).default(20),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   JWT_SECRET: z.string().refine(value =>
     Buffer.byteLength(value.trim()) >= 32 && new Set(value).size >= 12),

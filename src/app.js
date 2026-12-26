@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import swagger from 'swagger-ui-express';
-import { spec } from './openapi.js';
+import { spec as baseSpec } from './openapi.js';
+import { evaluationEndpoint } from './modules/eval/actors.js';
+import { evaluationPath } from './modules/eval/openapi.js';
 import { healthRouter } from './modules/health.js';
 import { authRouter } from './modules/auth/routes.js';
 import { HttpError } from './errors.js';
@@ -20,11 +22,22 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false })
     }, 'Request completed'));
     next();
   });
+  const path = '/api/eval/actors';
+  const enabled = env.ENABLE_EVAL_ENDPOINTS === true;
+  const spec = enabled
+    ? { ...baseSpec, paths: { ...baseSpec.paths, [path]: evaluationPath(env) } }
+    : baseSpec;
+  app.post(path, (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!enabled) return next(new HttpError(404, 'NOT_FOUND'));
+    next();
+  });
   app.use(express.json({ limit: '100kb' }));
+  if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));
   app.use('/api/auth', authRouter(pool, env));
   app.get('/docs/openapi.json', (req, res) => res.json(spec));
-  app.use('/docs', swagger.serve, swagger.setup(spec));
+  app.use('/docs', swagger.serveFiles(spec), swagger.setup(spec));
   app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND' } }));
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
