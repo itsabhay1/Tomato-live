@@ -1,0 +1,37 @@
+import pino from 'pino';
+import { createApp } from './app.js';
+import { parseEnv } from './config/env.js';
+import { createConnections } from './infra/connections.js';
+
+const env = parseEnv(process.env);
+const logger = pino({ level: env.LOG_LEVEL });
+const connections = createConnections(env, logger);
+let closing = false;
+const app = createApp({ ...connections, logger, isClosing: () => closing });
+const server = app.listen(env.PORT, error => {
+  if (error) {
+    logger.error('HTTP listener failed');
+    process.exitCode = 1;
+    void shutdown();
+    return;
+  }
+  logger.info({ port: env.PORT }, 'Listening');
+});
+
+async function shutdown() {
+  if (closing) return;
+  closing = true;
+  logger.info('Shutting down');
+  setTimeout(() => process.exit(1), 10000).unref();
+  try {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await connections.close();
+    logger.info('Shutdown complete');
+  } catch {
+    logger.error('Shutdown failed');
+    process.exitCode = 1;
+  }
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+coverage/
+logs/
+*.log
+dist/
+tmp/
+.cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

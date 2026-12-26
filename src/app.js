@@ -1,0 +1,36 @@
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import helmet from 'helmet';
+import swagger from 'swagger-ui-express';
+import { spec } from './openapi.js';
+import { healthRouter } from './modules/health.js';
+
+export function createApp({ pool, redis, logger, isClosing = () => false }) {
+  const app = express();
+  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
+  app.use((req, res, next) => {
+    const id = randomUUID();
+    const start = performance.now();
+    res.set('X-Request-Id', id);
+    res.on('finish', () => logger.info({
+      id, method: req.method, route: req.route?.path ?? 'unmatched',
+      status: res.statusCode, durationMs: Math.round(performance.now() - start),
+    }, 'Request completed'));
+    next();
+  });
+  app.use(express.json({ limit: '100kb' }));
+  app.use(healthRouter({ pool, redis, isClosing }));
+  app.get('/docs/openapi.json', (req, res) => res.json(spec));
+  app.use('/docs', swagger.serve, swagger.setup(spec));
+  app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND' } }));
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 500
+      ? err.status : 500;
+    if (status === 500) logger.error({ id: res.get('X-Request-Id') }, 'Unhandled request error');
+    const code = status === 500 ? 'INTERNAL_ERROR' :
+      err.type === 'entity.parse.failed' ? 'INVALID_JSON' : 'INVALID_REQUEST';
+    res.status(status).json({ error: { code } });
+  });
+  return app;
+}
