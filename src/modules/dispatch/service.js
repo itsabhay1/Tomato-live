@@ -1,6 +1,7 @@
 import { transaction } from '../../db/transaction.js';
 import { geoLatitude } from '../riders/validation.js';
 import { bounded } from './queue.js';
+import { expireOffer } from './expiration.js';
 
 const eligible = order => order?.status === 'READY' && order.payment_status === 'SUCCESS'
   && order.assigned_rider_id === null;
@@ -9,18 +10,6 @@ async function lockOrder(db, orderId) {
   const { rows: [order] } = await db.query(
     'SELECT status,payment_status,assigned_rider_id FROM orders WHERE id=$1 FOR UPDATE', [orderId]);
   return eligible(order);
-}
-
-// Lazy expiry on a dispatch attempt, not a deadline scheduler.
-async function expirePending(pool, orderId, riderId) {
-  return transaction(pool, async db => {
-    if (!await lockOrder(db, orderId)) return;
-    await db.query('SELECT id FROM riders WHERE id=$1 FOR UPDATE', [riderId]);
-    await db.query(
-      `UPDATE dispatch_offers SET status='EXPIRED'
-       WHERE order_id=$1 AND rider_id=$2 AND status='PENDING' AND expires_at<=clock_timestamp()`,
-      [orderId, riderId]);
-  });
 }
 
 async function reserve({ pool, locations, env }, orderId, candidates) {
@@ -72,13 +61,15 @@ export async function dispatchOrder(deps, orderId) {
   const { pool, locations, logger } = deps;
   const { rows: [order] } = await pool.query(
     `SELECT o.status,o.payment_status,o.assigned_rider_id,o.ready_at,r.latitude,r.longitude,
-            p.rider_id,p.expires_at>statement_timestamp() AS live
+            p.id AS offer_id,p.rider_id,p.expires_at>statement_timestamp() AS live
      FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
      LEFT JOIN dispatch_offers p ON p.order_id=o.id AND p.status='PENDING'
      WHERE o.id=$1`, [orderId]);
   if (!eligible(order)) return { outcome: 'ineligible' };
   if (order.live) return { outcome: 'duplicate' };
-  if (order.rider_id) await expirePending(pool, orderId, order.rider_id);
+  if (order.rider_id) await expireOffer(deps, {
+    id: order.offer_id, order_id: orderId, rider_id: order.rider_id,
+  });
   if (Math.abs(order.latitude) > geoLatitude) return { outcome: 'retry' };
 
   const start = performance.now();

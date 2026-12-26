@@ -5,6 +5,7 @@ import { createConnections } from './infra/connections.js';
 import { createLocationService } from './modules/riders/service.js';
 import { startCleanup } from './modules/riders/cleanup.js';
 import { startDispatch } from './modules/dispatch/worker.js';
+import { createExpiryScheduler } from './modules/dispatch/expiration.js';
 
 const env = parseEnv(process.env);
 const logger = pino({
@@ -19,6 +20,7 @@ let closing = false;
 const locations = createLocationService({ ...connections, env, logger });
 const stopCleanup = startCleanup(locations, env, logger);
 let dispatch;
+const expiry = createExpiryScheduler({ ...connections, env, logger });
 const app = createApp({ ...connections, env, logger, locations, isClosing: () => closing });
 const server = app.listen(env.PORT, error => {
   if (error) {
@@ -28,6 +30,7 @@ const server = app.listen(env.PORT, error => {
     return;
   }
   dispatch = startDispatch({ ...connections, env, logger, locations });
+  expiry.start();
   logger.info({ port: env.PORT }, 'Listening');
 });
 
@@ -38,7 +41,7 @@ async function shutdown() {
   setTimeout(() => process.exit(1), 10000).unref();
   try {
     const http = server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
-    await Promise.all([http, stopCleanup(), dispatch?.close()]);
+    await Promise.all([http, stopCleanup(), expiry.stop(), dispatch?.close()]);
     await connections.close();
     logger.info('Shutdown complete');
   } catch {

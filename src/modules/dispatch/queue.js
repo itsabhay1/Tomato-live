@@ -27,6 +27,7 @@ export async function bounded(work, ms) {
   }
 }
 
-export function enqueue(queue, orderId) {
-  return bounded(queue.add('dispatch', { orderId }, { jobId: jobIdFor(orderId) }), 3000);
+export function enqueue(queue, orderId, generation) {
+  const jobId = jobIdFor(orderId) + (generation ? '-' + generation : '');
+  return bounded(queue.add('dispatch', { orderId, generation: generation ?? null }, { jobId }), 3000);
 }

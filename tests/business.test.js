@@ -67,8 +67,8 @@ function rejects(sql, values, code = '23514') {
   return expect(db.query(sql, values)).rejects.toMatchObject({ code });
 }
 
-it('applies all four migrations then zero and creates all tables', async () => {
-  expect([first, second]).toEqual([4, 0]);
+it('applies all five migrations then zero and creates all tables', async () => {
+  expect([first, second]).toEqual([5, 0]);
   const result = await db.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [schema]);
   expect(result.rows.map(row => row.tablename).sort()).toEqual([
     'customers', 'dispatch_offers', 'idempotency_keys', 'order_status_history',

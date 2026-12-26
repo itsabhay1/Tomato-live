@@ -17,7 +17,7 @@ export async function claimReady(pool, env) {
          lease_expires_at=statement_timestamp()+$3 * interval '1 second',
          dispatch_check_at=NULL, attempt_count=attempt_count+1
        FROM due WHERE e.id=due.id
-       RETURNING e.id,e.aggregate_id,e.lease_owner,e.attempt_count,
+       RETURNING e.id,e.aggregate_id,e.lease_owner,e.attempt_count,e.dispatch_generation,
          (extract(epoch FROM clock_timestamp()-e.created_at)*1000)::float8 AS age_ms
      )
      SELECT c.*, o.restaurant_id, (o.status='READY' AND o.payment_status='SUCCESS'

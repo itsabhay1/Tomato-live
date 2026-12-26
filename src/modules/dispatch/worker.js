@@ -18,6 +18,11 @@ export function createDispatchWorker(deps) {
       const durationMs = performance.now() - start;
       logger.info({ ...fields, outcome: result.outcome, durationMs }, 'Dispatch finished');
       if (result.outcome === 'retry') {
+        // Do not keep obsolete delayed generations alive after redispatch.
+        const stale = await deps.pool.query(
+          `SELECT 1 FROM outbox_events WHERE aggregate_id=$1 AND event_type='ORDER_READY'
+           AND dispatch_generation IS DISTINCT FROM $2::uuid`, [orderId,job.data.generation ?? null]);
+        if (stale.rowCount) return 'superseded';
         await job.moveToDelayed(Date.now() + env.DISPATCH_RETRY_DELAY_MS, token);
         logger.info(fields, 'No eligible rider, dispatch retry scheduled');
         throw new DelayedError();

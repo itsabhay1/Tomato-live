@@ -10,7 +10,7 @@ export function createPublisher({ pool, queue, env, logger }) {
     logger.info(fields, 'Outbox claim');
     if (claim.eligible) {
       try {
-        const job = await enqueue(queue, claim.aggregate_id);
+        const job = await enqueue(queue, claim.aggregate_id, claim.dispatch_generation);
         logger.info({ ...fields, jobId: job.id, publishMs: claim.age_ms + performance.now() - claimedAt },
           'Dispatch enqueued');
       } catch {

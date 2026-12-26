@@ -41,7 +41,7 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false,
   });
   // The webhook authenticates original bytes before any JSON parsing.
   app.use('/api/payments', paymentsRouter(pool, env));
-  app.use('/api/riders', ridersRouter(pool, env, locations));
+  app.use('/api/riders', ridersRouter(pool, env, locations, logger));
   app.use(express.json({ limit: '100kb' }));
   if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));
