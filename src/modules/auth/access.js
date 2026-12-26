@@ -28,10 +28,10 @@ export function requireRole(...allowedRoles) {
 }
 
 const orderQueries = {
-  CUSTOMER: 'SELECT id FROM orders WHERE id=$1 AND customer_id=$2',
-  RESTAURANT: 'SELECT id FROM orders WHERE id=$1 AND restaurant_id=$2',
-  RIDER: 'SELECT id FROM orders WHERE id=$1 AND assigned_rider_id=$2',
-  ADMIN: 'SELECT id FROM orders WHERE id=$1',
+  CUSTOMER: 'SELECT * FROM orders WHERE id=$1 AND customer_id=$2',
+  RESTAURANT: 'SELECT * FROM orders WHERE id=$1 AND restaurant_id=$2',
+  RIDER: 'SELECT * FROM orders WHERE id=$1 AND assigned_rider_id=$2',
+  ADMIN: 'SELECT * FROM orders WHERE id=$1',
 };
 const offerQueries = {
   RIDER: 'SELECT id FROM dispatch_offers WHERE id=$1 AND rider_id=$2',
@@ -39,15 +39,18 @@ const offerQueries = {
 };
 
 function ownership(queries) {
-  return async (db, auth, id, { allowAdmin = false } = {}) => {
+  return async (db, auth, id, { allowAdmin = false, forUpdate = false } = {}) => {
     if (!auth) throw new HttpError(401, 'UNAUTHORIZED');
     const admin = auth.role === 'ADMIN';
     if (!Object.hasOwn(queries, auth.role) || (admin && !allowAdmin)) {
       throw new HttpError(403, 'FORBIDDEN');
     }
     if (!z.uuid().safeParse(id).success) throw new HttpError(404, 'NOT_FOUND');
-    const result = await db.query(queries[auth.role], admin ? [id] : [id, auth.profileId]);
+    // A locked read rechecks the ownership predicate after a concurrent writer commits.
+    const sql = queries[auth.role] + (forUpdate ? ' FOR UPDATE' : '');
+    const result = await db.query(sql, admin ? [id] : [id, auth.profileId]);
     if (!result.rowCount) throw new HttpError(404, 'NOT_FOUND');
+    return result.rows[0];
   };
 }
 

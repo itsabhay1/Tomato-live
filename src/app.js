@@ -7,6 +7,7 @@ import { evaluationEndpoint } from './modules/eval/actors.js';
 import { evaluationPath } from './modules/eval/openapi.js';
 import { healthRouter } from './modules/health.js';
 import { authRouter } from './modules/auth/routes.js';
+import { ordersRouter } from './modules/orders/routes.js';
 import { HttpError } from './errors.js';
 
 export function createApp({ pool, redis, env, logger, isClosing = () => false }) {
@@ -36,6 +37,7 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false })
   if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));
   app.use('/api/auth', authRouter(pool, env));
+  app.use('/api/orders', ordersRouter(pool, env));
   app.get('/docs/openapi.json', (req, res) => res.json(spec));
   app.use('/docs', swagger.serveFiles(spec), swagger.setup(spec));
   app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND' } }));
