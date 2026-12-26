@@ -7,7 +7,8 @@ const env = parseEnv(process.env);
 const logger = pino({
   level: env.LOG_LEVEL,
   redact: ['authorization', 'headers.authorization', 'req.headers.authorization',
-    ...['password', 'password_hash', 'passwordHash', 'token', 'JWT_SECRET'].flatMap(
+    'headers["x-signature"]', 'req.headers["x-signature"]',
+    ...['password', 'password_hash', 'passwordHash', 'token', 'JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET'].flatMap(
       field => [field, '*.' + field, 'req.body.' + field, 'res.body.' + field])],
 });
 const connections = createConnections(env, logger);

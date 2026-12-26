@@ -1,28 +1,9 @@
+import { transaction } from '../../db/transaction.js';
 import { HttpError } from '../../errors.js';
 import { assertOrderAccess } from '../auth/access.js';
 import { reserve } from './idempotency.js';
 import { shouldTransition } from './state-machine.js';
 import { totalMinor } from './validation.js';
-
-async function transaction(pool, work) {
-  const db = await pool.connect();
-  let discard = false;
-  try {
-    await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-    const result = await work(db);
-    await db.query('COMMIT');
-    return result;
-  } catch (error) {
-    try {
-      await db.query('ROLLBACK');
-    } catch {
-      discard = true;
-    }
-    throw error;
-  } finally {
-    db.release(discard);
-  }
-}
 
 function history(db, id, previous, userId, reason = null) {
   return db.query(

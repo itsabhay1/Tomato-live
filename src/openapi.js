@@ -1,5 +1,6 @@
 import { authPaths, components } from './modules/auth/openapi.js';
 import { orderPaths, orderSchemas } from './modules/orders/openapi.js';
+import { paymentPaths } from './modules/payments/openapi.js';
 
 function response(status) {
   return {
@@ -23,6 +24,7 @@ export const spec = {
   paths: {
     ...authPaths,
     ...orderPaths,
+    ...paymentPaths,
     '/health': { get: { summary: 'Process liveness', responses: { 200: response('ok') } } },
     '/ready': { get: {
       summary: 'PostgreSQL and Redis readiness',

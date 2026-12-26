@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 const durations = { s: 1, m: 60, h: 3600, d: 86400 };
 const schema = z.object({
+  PAYMENT_WEBHOOK_SECRET: z.union([
+    z.literal(''), z.string().min(16).max(1024).refine(value => value === value.trim()),
+  ]).optional(),
+  PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
   ENABLE_EVAL_ENDPOINTS: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
   EVAL_MAX_RIDERS: z.coerce.number().int().positive().default(1000),
   EVAL_MAX_RESTAURANTS: z.coerce.number().int().positive().default(500),

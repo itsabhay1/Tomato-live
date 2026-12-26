@@ -8,6 +8,7 @@ import { evaluationPath } from './modules/eval/openapi.js';
 import { healthRouter } from './modules/health.js';
 import { authRouter } from './modules/auth/routes.js';
 import { ordersRouter } from './modules/orders/routes.js';
+import { paymentsRouter } from './modules/payments/routes.js';
 import { HttpError } from './errors.js';
 
 export function createApp({ pool, redis, env, logger, isClosing = () => false }) {
@@ -33,6 +34,8 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false })
     if (!enabled) return next(new HttpError(404, 'NOT_FOUND'));
     next();
   });
+  // The webhook authenticates original bytes before any JSON parsing.
+  app.use('/api/payments', paymentsRouter(pool, env));
   app.use(express.json({ limit: '100kb' }));
   if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));
@@ -43,7 +46,8 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false })
   app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND' } }));
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
-    const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 500
+    const status = Number.isInteger(err.status) && err.status >= 400 &&
+      (err.status < 500 || (err instanceof HttpError && err.status === 503))
       ? err.status : 500;
     if (status === 500) logger.error({ id: res.get('X-Request-Id') }, 'Unhandled request error');
     const code = err instanceof HttpError ? err.code : status === 500 ? 'INTERNAL_ERROR' :
