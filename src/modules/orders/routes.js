@@ -1,3 +1,4 @@
+import { actorLimit } from '../../infra/actor-limit.js';
 import { Router } from 'express';
 import { authenticate, requireRole, assertOrderAccess } from '../auth/access.js';
 import { validate } from '../auth/credentials.js';
@@ -17,13 +18,13 @@ function serialize(row) {
   };
 }
 
-export function ordersRouter(pool, env, tracking) {
+export function ordersRouter(pool, env, tracking, redis) {
   const router = Router();
   router.use(authenticate(pool, env), (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  router.post('/', requireRole('CUSTOMER'), async (req, res) => {
+  router.post('/', requireRole('CUSTOMER'), actorLimit(redis,env,'ORDER_CREATE_RATE_LIMIT'), async (req, res) => {
     const key = validate(keySchema, req.get('Idempotency-Key'));
     const input = validate(createSchema, req.body);
     const { order, created } = await createOrder(pool, req.auth, key, input);

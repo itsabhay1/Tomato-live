@@ -24,7 +24,7 @@ export async function claimReady(pool, env) {
        AND o.assigned_rider_id IS NULL AND NOT EXISTS (
          SELECT 1 FROM dispatch_offers WHERE order_id=c.aggregate_id AND status='PENDING'
            AND expires_at>statement_timestamp())) AS eligible
-     FROM claimed c LEFT JOIN orders o ON o.id=c.aggregate_id`,
+     FROM claimed c LEFT JOIN orders o ON o.id=c.aggregate_id ORDER BY o.ready_at,c.id`,
     [env.OUTBOX_BATCH_SIZE, owner, env.OUTBOX_LEASE_SECONDS]);
   return rows;
 }

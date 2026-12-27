@@ -1,3 +1,4 @@
+import pino from 'pino';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -38,7 +39,17 @@ async function batch(list,fn) {
   if(failure) throw failure;
 }
 
-const f=await dispatchFixture({production:true,config:{SUPPORT_AI_ENABLED:false}});
+let batches=0,surgeDecisions=0,peakRatio=0;
+const incompatible=new Set();
+const logger=pino({level:'silent'});
+logger.info=(data,message)=>{
+  if(message==='Offer accepted' && data.batched) batches++;
+  if(message==='Dispatch candidates' && data.surge) {
+    surgeDecisions++;
+    peakRatio=Math.max(peakRatio,data.ratio);
+  }
+};
+const f=await dispatchFixture({logger,production:true,config:{SUPPORT_AI_ENABLED:false}});
 const expiry=createExpiryScheduler(f);
 const feeds=new Map(), gps=[], starts=new Map(), tasks=new Map();
 const started=performance.now();
@@ -51,6 +62,8 @@ async function request(path,actor,body,headers={},expected=200,init) {
     signal:AbortSignal.timeout(10000),redirect:'error'
   });
   const data=await response.json();
+  if(expected===200 && path.endsWith('/accept') && response.status===409 &&
+     data.error?.code==='ROUTE_INCOMPATIBLE') return null;
   assert.equal(response.status,expected,path+' '+response.status+' '+data.error?.code);
   return data;
 }
@@ -148,10 +161,16 @@ async function run() {
       r.jobs??=[];
       for(const {offer_id:id,order_id} of offers) {
         if(!late) late={id,r,at:performance.now()};
-        if(id===late.id) continue;
+        if(id===late.id || incompatible.has(id)) continue;
         const p=tasks.get(order_id);
         assert(!p.rider,'Double assignment');
-        assert.equal((await accept(r,id)).order_id,p.id);
+        const accepted=await accept(r,id);
+        if(!accepted) {
+          // Leave this reservation to normal expiration and redispatch.
+          incompatible.add(id);
+          continue;
+        }
+        assert.equal(accepted.order_id,p.id);
         if(!replayed) {
           replayed=true;
           assert.equal((await accept(r,id)).order_id,p.id);
@@ -233,7 +252,8 @@ async function run() {
     elapsedMs:Math.round(performance.now()-started),peakWaiting,samples,streams:feeds.size,
     gps:gps.length,sse:latency.length,p50_p95_p99_ms:{offer:percentiles(rows.map(x=>x.offer)),
       assignment:percentiles(rows.map(x=>x.assignment)),gps:percentiles(gps),sse:percentiles(latency)},
-    peakLoad:audit.peak,duplicateAssignments:0,capacityViolations:audit.violations,unexpectedErrors:0}));
+    batches,surgeDecisions,peakRatio,routeConflicts:incompatible.size,peakLoad:audit.peak,
+    duplicateAssignments:0,capacityViolations:audit.violations,unexpectedErrors:0}));
 }
 try { await run(); }
 finally {

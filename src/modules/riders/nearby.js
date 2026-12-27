@@ -43,7 +43,7 @@ export function nearbySearch({ store, pool, env, now }) {
         const eligible = new Set(rows.map(row => row.id));
         const tried = new Set(rows.filter(row => row.last_attempt).map(row => row.id));
         const time = now();
-        const result = candidates.map(c => ({ ...c, age_ms: time - c.last_seen_ms }))
+        const result = candidates.map(c => ({ ...c, ...(orderId && {attempted:tried.has(c.rider_id)}), age_ms: time - c.last_seen_ms }))
           .filter(c => eligible.has(c.rider_id) && c.age_ms >= 0 && c.age_ms < timeout)
           .sort((a,b) => Number(tried.has(a.rider_id)) - Number(tried.has(b.rider_id)) ||
             a.distance_km - b.distance_km || a.rider_id.localeCompare(b.rider_id));

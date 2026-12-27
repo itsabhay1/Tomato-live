@@ -1,3 +1,4 @@
+import { pressure, rankRoutes, routeFields } from './routes-plan.js';
 import { transaction } from '../../db/transaction.js';
 import { geoLatitude } from '../riders/validation.js';
 import { bounded } from './queue.js';
@@ -12,7 +13,7 @@ async function lockOrder(db, orderId) {
   return eligible(order);
 }
 
-async function reserve({ pool, locations, env }, orderId, candidates) {
+async function reserve({ pool, locations, env }, orderId, candidates, order, surge) {
   return transaction(pool, async db => {
     if (!await lockOrder(db, orderId)) return { outcome: 'ineligible' };
     const existing = await db.query(
@@ -34,7 +35,10 @@ async function reserve({ pool, locations, env }, orderId, candidates) {
            AND coalesce(responded_at,expires_at)>statement_timestamp()-$3 * interval '1 ms')`,
       [ids, orderId, env.DISPATCH_REOFFER_DELAY_MS]);
     const free = new Set(rows.map(r => r.id));
-    const shortlist = candidates.filter(r => free.has(r.rider_id));
+    const active=await db.query(
+      `SELECT ${routeFields},o.assigned_rider_id FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+       WHERE o.assigned_rider_id=ANY($1::uuid[]) AND o.status NOT IN ('DELIVERED','CANCELLED')`,[ids]);
+    const shortlist = rankRoutes(candidates.filter(r => free.has(r.rider_id)),active.rows,order,surge);
     if (!shortlist.length) return { outcome: 'retry' };
 
     // One bounded Redis round trip. Never proceed on a missing or changed position.
@@ -60,7 +64,7 @@ async function reserve({ pool, locations, env }, orderId, candidates) {
 export async function dispatchOrder(deps, orderId) {
   const { pool, locations, logger } = deps;
   const { rows: [order] } = await pool.query(
-    `SELECT o.status,o.payment_status,o.assigned_rider_id,o.ready_at,r.latitude,r.longitude,
+    `SELECT ${routeFields},o.payment_status,o.assigned_rider_id,o.ready_at,
             p.id AS offer_id,p.rider_id,p.expires_at>statement_timestamp() AS live
      FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
      LEFT JOIN dispatch_offers p ON p.order_id=o.id AND p.status='PENDING'
@@ -76,8 +80,9 @@ export async function dispatchOrder(deps, orderId) {
   const candidates = await locations.findNearbyRiders(
     { lat: order.latitude, lng: order.longitude }, { orderId });
   const discoveryMs = performance.now() - start;
-  logger.info({ orderId, candidates: candidates.length, discoveryMs }, 'Dispatch candidates');
-  const result = candidates.length ? await reserve(deps, orderId, candidates) : { outcome: 'retry' };
+  const signal=await pressure(pool,order,candidates.length,deps.env.DISPATCH_SEARCH_RADIUS_KM);
+  logger.info({ orderId, ...signal, candidates: candidates.length, discoveryMs }, 'Dispatch candidates');
+  const result = candidates.length ? await reserve(deps, orderId, candidates, order, signal.surge) : { outcome: 'retry' };
   if (result.offer) {
     logger.info({ orderId, riderId: result.offer.rider_id, offerId: result.offer.id,
       readyToOfferMs: result.offer.created_at - order.ready_at }, 'Offer created');

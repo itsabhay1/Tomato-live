@@ -1,3 +1,4 @@
+import { companionSQL } from '../dispatch/routes-plan.js';
 import { estimate, distanceKm } from '../tracking/eta.js';
 import { classify, elapsed } from './delay-classifier.js';
 import { HttpError } from '../../errors.js';
@@ -16,7 +17,7 @@ export function supportTools({pool,locations,env}, id, customer, log) {
   const handlers = {
     async get_order_status() {
       const {rows:[row]} = await pool.query(
-        `SELECT o.status,o.payment_status,o.assigned_rider_id,o.created_at,o.accepted_at,o.ready_at,
+        `SELECT ${companionSQL},o.id,o.status,o.payment_status,o.assigned_rider_id,o.created_at,o.accepted_at,o.ready_at,
            o.assigned_at,o.picked_up_at,o.delivered_at,o.cancelled_at,o.delivery_latitude,
            o.delivery_longitude,r.latitude,r.longitude,statement_timestamp() AS observed,
            (SELECT updated_at FROM payments WHERE order_id=o.id AND status='SUCCESS') AS paid_at,

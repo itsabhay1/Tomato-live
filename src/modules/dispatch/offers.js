@@ -1,3 +1,4 @@
+import { actorLimit } from '../../infra/actor-limit.js';
 import { authenticate, requireRole } from '../auth/access.js';
 import { validate } from '../auth/credentials.js';
 import { riderId } from '../riders/validation.js';
@@ -7,11 +8,11 @@ import { z } from 'zod';
 import { acceptOffer } from './acceptance.js';
 
 export function registerOffers(router, deps) {
-  const { pool, env } = deps;
+  const { pool, env, redis } = deps;
   router.post('/:id/offers/:offerId/accept', (req,res,next) => {
     res.set('Cache-Control','no-store');
     next();
-  }, authenticate(pool,env), requireRole('RIDER'), json({limit:'1kb'}), async (req,res) => {
+  }, authenticate(pool,env), requireRole('RIDER'), actorLimit(redis,env,'OFFER_ACCEPT_RATE_LIMIT'), json({limit:'1kb'}), async (req,res) => {
     const id = validate(riderId,req.params.id);
     if (id !== req.auth.profileId) throw new HttpError(403,'FORBIDDEN');
     const offerId = validate(riderId,req.params.offerId);

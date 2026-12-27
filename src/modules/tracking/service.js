@@ -1,3 +1,4 @@
+import { companionSQL } from '../dispatch/routes-plan.js';
 import { z } from 'zod';
 import { HttpError } from '../../errors.js';
 import { authenticate, assertOrderAccess } from '../auth/access.js';
@@ -36,7 +37,7 @@ function eventName(previous, data) {
 // Pass only distinct (order,user) pairs even when many tabs share one order.
 async function load(pool, pairs) {
   const { rows } = await pool.query(
-    `SELECT o.id,o.status,o.payment_status,o.assigned_rider_id,o.delivered_at,o.updated_at,
+    `SELECT ${companionSQL},o.id,o.status,o.payment_status,o.assigned_rider_id,o.delivered_at,o.updated_at,
        o.delivery_latitude,o.delivery_longitude,s.latitude,s.longitude,u.id AS uid,u.role,
        c.id AS customer,r.id AS restaurant,d.id AS rider
      FROM unnest($1::uuid[],$2::uuid[]) AS watch(oid,uid)

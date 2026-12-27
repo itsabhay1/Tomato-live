@@ -1,3 +1,4 @@
+import { planPair, routeFields } from './routes-plan.js';
 import { transaction } from '../../db/transaction.js';
 import { HttpError } from '../../errors.js';
 import { bounded } from './queue.js';
@@ -15,7 +16,7 @@ export async function acceptOffer({ pool, locations, logger }, riderId, offerId)
       if (!hint) throw new HttpError(404, 'OFFER_NOT_FOUND');
       const orderId = fields.orderId = hint.order_id;
       const { rows: [order] } = await db.query(
-        'SELECT status,payment_status,assigned_rider_id,assigned_at FROM orders WHERE id=$1 FOR UPDATE', [orderId]);
+        `SELECT ${routeFields},o.payment_status,o.assigned_rider_id,o.assigned_at FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 FOR UPDATE OF o`, [orderId]);
       const { rows: [rider] } = await db.query(
         'SELECT is_available,capacity,active_load FROM riders WHERE id=$1 FOR UPDATE', [riderId]);
       const { rows: [offer] } = await db.query(
@@ -41,6 +42,16 @@ export async function acceptOffer({ pool, locations, logger }, riderId, offerId)
       const location = await bounded(locations.getRiderLocation(riderId), 350)
         .catch(() => { throw new HttpError(503, 'LOCATION_SERVICE_UNAVAILABLE'); });
       if (!location?.online) conflict('RIDER_OFFLINE');
+
+      if (load.actual===1) {
+        const { rows:[partner] }=await db.query(
+          `SELECT ${routeFields} FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+           WHERE o.assigned_rider_id=$1 AND o.status NOT IN ('DELIVERED','CANCELLED')`,[riderId]);
+        const plan=planPair(order,partner,location);
+        if (!plan?.compatible) conflict('ROUTE_INCOMPATIBLE');
+        fields.batched=true;
+        fields.detourKm=plan.detour;
+      }
 
       // The decision instant is after all lock waits and the bounded presence read.
       const accepted = await db.query(

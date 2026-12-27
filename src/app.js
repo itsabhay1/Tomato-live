@@ -45,7 +45,7 @@ export function createApp({ pool, redis, env, logger, supportProvider, isClosing
   });
   // The webhook authenticates original bytes before any JSON parsing.
   app.use('/api/payments', paymentsRouter(pool, env, tracking));
-  app.use('/api/riders', ridersRouter(pool, env, locations, logger, tracking));
+  app.use('/api/riders', ridersRouter(pool, env, locations, logger, tracking, redis));
   const support = createSupport({ pool, env, locations, logger, supportProvider });
   app.locals.support = support;
   app.post('/api/support/ask', ...support.route);
@@ -54,7 +54,7 @@ export function createApp({ pool, redis, env, logger, supportProvider, isClosing
   app.use(healthRouter({ pool, redis, isClosing }));
   app.use('/api/auth', authRouter(pool, env));
   app.get('/api/orders/:id/track', ...tracking.route);
-  app.use('/api/orders', ordersRouter(pool, env, tracking));
+  app.use('/api/orders', ordersRouter(pool, env, tracking, redis));
   app.get('/docs/openapi.json', (req, res) => res.json(spec));
   app.use('/docs', swagger.serveFiles(spec), swagger.setup(spec));
   app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND' } }));
