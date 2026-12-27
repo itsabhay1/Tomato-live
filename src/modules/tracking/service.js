@@ -31,6 +31,9 @@ function eventName(previous, data) {
   if (previous.status !== data.status || previous.payment_status !== data.payment_status) return 'order_status';
   if (previous.rider_online !== data.rider_online) return data.rider_online ? 'rider_online' : 'rider_offline';
   if (JSON.stringify(previous.rider_location) !== JSON.stringify(data.rider_location)) return 'rider_location';
+  // Companion changes can alter remaining travel without a GPS or lifecycle change.
+  // Compare duration only, since absolute arrival also moves with the observation clock.
+  if (previous.eta_seconds !== data.eta_seconds) return 'tracking_snapshot';
 }
 
 // Revalidate ownership and identity in one statement per batch, including role revocation.

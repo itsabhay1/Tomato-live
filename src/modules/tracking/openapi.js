@@ -17,7 +17,7 @@ export const trackingPath = { get:{
   security:[{bearerAuth:[]}],parameters:[{name:'id',in:'path',required:true,schema:id}],
   description:'Use authenticated fetch streaming. Each data field is a TrackingSnapshot. ' +
     'Initial tracking_snapshot, then order_status, rider_assigned, rider_location, rider_offline, rider_online or tracking_complete. ' +
-    'Terminal state closes the stream. Reconnect for current state without replay. Approximate Haversine ETA uses configurable speed, ' +
+    'A tracking_snapshot also refreshes an ETA-only change. Terminal state closes the stream. Reconnect for current state without replay. Approximate Haversine ETA uses configurable speed, ' +
     'road multiplier and pre-pickup handover time. No traffic data. Offline or unknown ETA is null.',
   responses:{
     200:{description:'SSE frames with JSON data and keepalive comments',content:{'text/event-stream':{

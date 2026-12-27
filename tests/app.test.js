@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
+import { evaluationDatabase } from './support/evaluation-db.js';
 
 const input = { DATABASE_URL: 'postgresql://localhost/test', REDIS_URL: 'redis://localhost',
   JWT_SECRET: randomBytes(32).toString('hex'), NODE_ENV: 'test', BCRYPT_ROUNDS: 4 };
@@ -35,6 +36,23 @@ it.each(['pool', 'redis', 'shutdown'])('returns 503 during %s outage or shutdown
   if (key === 'shutdown') deps.isClosing.mockReturnValue(true);
   else (key === 'pool' ? deps.pool.query : deps.redis.ping).mockRejectedValue(new Error('private'));
   await api.get('/ready').expect(503, { status: 'unavailable' });
+});
+
+it('rejects readiness on a connected database without the dispatch schema', async () => {
+  const db=await evaluationDatabase();
+  try {
+    const client=await db.pool.connect();
+    try {
+      const server=request(createApp({...deps,pool:client}));
+      await server.get('/ready').expect(200);
+      await client.query('BEGIN');
+      await client.query('SET LOCAL search_path TO pg_catalog');
+      await server.get('/ready').expect(503,{status:'unavailable'});
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  } finally { await db.close(); }
 });
 
 it('serves Swagger and the specification', async () => {

@@ -47,6 +47,18 @@ async function admin(seconds){
   return {token:signToken(actor,{...f.env,JWT_EXPIRES_IN:seconds})};
 }
 
+it('reconciles a batch ETA change even without a new GPS ping',async()=>{
+  await move();
+  await assign();
+  const c=await open();
+  const second=(await f.seed(a))[0].id;
+  await assign(second);
+  const refreshed=await c.next('tracking_snapshot',3000);
+  expect(refreshed.eta_seconds).toBe(c.initial.eta_seconds+f.env.ETA_PICKUP_BUFFER_SECONDS);
+  expect(refreshed.rider_location).toEqual(c.initial.rider_location);
+  expect(JSON.stringify(refreshed)).not.toContain(second);
+});
+
 it('returns JSON authentication, UUID and ownership errors before SSE',async()=>{
   await request(f.app).get(path(id)).expect('Content-Type',/json/).expect(401);
   await get({token:'bad'}).expect(401);
