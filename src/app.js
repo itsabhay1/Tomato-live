@@ -14,8 +14,9 @@ import { offersPath } from './modules/dispatch/offers.js';
 import { createLocationService } from './modules/riders/service.js';
 import { HttpError } from './errors.js';
 import { createTracking } from './modules/tracking/service.js';
+import { createSupport } from './modules/support/routes.js';
 
-export function createApp({ pool, redis, env, logger, isClosing = () => false,
+export function createApp({ pool, redis, env, logger, supportProvider, isClosing = () => false,
   locations = createLocationService({ pool, redis, env, logger }) }) {
   const app = express();
   const tracking = createTracking({pool, redis, env, logger, locations});
@@ -45,6 +46,9 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false,
   // The webhook authenticates original bytes before any JSON parsing.
   app.use('/api/payments', paymentsRouter(pool, env, tracking));
   app.use('/api/riders', ridersRouter(pool, env, locations, logger, tracking));
+  const support = createSupport({ pool, env, locations, logger, supportProvider });
+  app.locals.support = support;
+  app.post('/api/support/ask', ...support.route);
   app.use(express.json({ limit: '100kb' }));
   if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));

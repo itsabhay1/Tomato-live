@@ -4,6 +4,7 @@ import { paymentPaths } from './modules/payments/openapi.js';
 import { riderPaths } from './modules/riders/openapi.js';
 import { acceptancePath } from './modules/dispatch/offers.js';
 import { trackingPath, trackingSchema } from './modules/tracking/openapi.js';
+import { supportPath } from './modules/support/openapi.js';
 
 function response(status) {
   return {
@@ -30,6 +31,7 @@ export const spec = {
     ...paymentPaths,
     ...riderPaths,
     '/api/orders/{id}/track': trackingPath,
+    '/api/support/ask': supportPath,
     '/api/riders/{id}/offers/{offerId}/accept': acceptancePath,
     '/health': { get: { summary: 'Process liveness', responses: { 200: response('ok') } } },
     '/ready': { get: {

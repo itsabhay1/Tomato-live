@@ -4,6 +4,22 @@ const durations = { s: 1, m: 60, h: 3600, d: 86400 };
 const integer = (min, max, fallback) => z.coerce.number().int().min(min).max(max).default(fallback);
 const queueKey = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const schema = z.object({
+  GEMINI_API_KEY: z.string().trim().max(1024).default(''),
+  GEMINI_MODEL: z.string().trim().regex(/^(gemini-[a-zA-Z0-9.-]{1,90})?$/)
+    .default('').transform(value => value || 'gemini-3.1-flash-lite'),
+  SUPPORT_AI_ENABLED: z.enum(['true','false']).default('true').transform(v => v === 'true'),
+  SUPPORT_AI_TIMEOUT_MS: integer(100, 30000, 12000),
+  SUPPORT_AI_MAX_TOOL_ROUNDS: integer(1, 5, 3),
+  SUPPORT_AI_MAX_TOOL_CALLS: integer(1, 16, 6),
+  SUPPORT_AI_MAX_OUTPUT_TOKENS: integer(64, 2048, 512),
+  SUPPORT_AI_MAX_CONCURRENT_REQUESTS: integer(1, 32, 5),
+  SUPPORT_RATE_LIMIT: integer(1, 10000, 10),
+  SUPPORT_RATE_WINDOW_MS: integer(1000, 3600000, 60000),
+  SUPPORT_RESTAURANT_ACCEPTANCE_THRESHOLD_SECONDS: integer(1, 86400, 300),
+  SUPPORT_PREPARATION_THRESHOLD_SECONDS: integer(1, 86400, 1200),
+  SUPPORT_DISPATCH_THRESHOLD_SECONDS: integer(1, 86400, 60),
+  SUPPORT_PICKUP_THRESHOLD_SECONDS: integer(1, 86400, 900),
+  SUPPORT_DELIVERY_THRESHOLD_SECONDS: integer(1, 86400, 1800),
   TRACKING_HEARTBEAT_INTERVAL_MS: integer(250, 60000, 15000),
   TRACKING_MAX_CONNECTIONS: integer(1, 10000, 1000),
   TRACKING_MAX_CONNECTIONS_PER_USER: integer(1, 1000, 5),

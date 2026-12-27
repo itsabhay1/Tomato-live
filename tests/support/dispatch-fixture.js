@@ -17,12 +17,12 @@ export async function until(check, timeout = 8000, interval = 35) {
   throw new Error('Dispatch condition timed out');
 }
 
-export async function dispatchFixture({ config, logger, production = false } = {}) {
+export async function dispatchFixture({ config, logger, production = false, supportProvider } = {}) {
   const f = await locationFixture({ logger, production });
   const env = { ...f.env, ...config, DISPATCH_QUEUE_PREFIX: f.env.RIDER_REDIS_NAMESPACE,
     PAYMENT_WEBHOOK_SECRET: randomBytes(32).toString('hex') };
   const deps = { ...f, env };
-  const app = createApp(deps);
+  const app = createApp({ ...deps, supportProvider });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -72,6 +72,7 @@ export async function dispatchFixture({ config, logger, production = false } = {
   async function close() {
     try {
       await app.locals.tracking.close();
+      app.locals.support.close();
       await Promise.all([...publishers].map(p => p.stop()));
       await Promise.all([...workers].map(w => w.close()));
       await Promise.all([...queues].map(q => q.close()));

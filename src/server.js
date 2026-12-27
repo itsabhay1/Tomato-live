@@ -12,7 +12,8 @@ const logger = pino({
   level: env.LOG_LEVEL,
   redact: ['authorization', 'headers.authorization', 'req.headers.authorization',
     'headers["x-signature"]', 'req.headers["x-signature"]',
-    ...['password', 'password_hash', 'passwordHash', 'token', 'JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET'].flatMap(
+    ...['password', 'password_hash', 'passwordHash', 'token', 'JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET',
+      'question', 'GEMINI_API_KEY', 'apiKey'].flatMap(
       field => [field, '*.' + field, 'req.body.' + field, 'res.body.' + field])],
 });
 const connections = createConnections(env, logger);
@@ -41,6 +42,7 @@ async function shutdown() {
   setTimeout(() => process.exit(1), 10000).unref();
   try {
     const http = server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
+    app.locals.support.close();
     await Promise.all([http, app.locals.tracking.close(), stopCleanup(), expiry.stop(), dispatch?.close()]);
     await connections.close();
     logger.info('Shutdown complete');
