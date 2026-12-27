@@ -14,7 +14,7 @@ async function rearm(db, order, generation) {
     [order.id,{order_id:order.id,restaurant_id:order.restaurant_id},generation]);
 }
 
-export async function expireOffer({pool,logger}, {id, order_id, rider_id}) {
+export async function expireOffer({pool,logger,metrics}, {id, order_id, rider_id}) {
   const result = await transaction(pool, async db => {
     const { rows:[order] } = await db.query(
       `SELECT id,restaurant_id,status,payment_status,assigned_rider_id
@@ -32,6 +32,8 @@ export async function expireOffer({pool,logger}, {id, order_id, rider_id}) {
     return {orderId:order_id,riderId:rider_id,offerId:id,expiryLagMs:Number(expired.lag),retry};
   });
   if (result) {
+    metrics?.observe('expiryLagMs',result.expiryLagMs);
+    if (result.retry) metrics?.observe('redispatch',1);
     logger.info(result,'Offer expired');
     if (result.retry) logger.info(result,'Redispatch scheduled');
   }

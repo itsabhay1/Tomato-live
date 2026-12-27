@@ -11,12 +11,12 @@ export async function acceptOffer({ pool, locations, logger }, riderId, offerId)
   const start = performance.now();
   try {
     const replay = await transaction(pool, async db => {
-      const { rows: [hint] } = await db.query(
-        'SELECT order_id FROM dispatch_offers WHERE id=$1 AND rider_id=$2', [offerId, riderId]);
-      if (!hint) throw new HttpError(404, 'OFFER_NOT_FOUND');
-      const orderId = fields.orderId = hint.order_id;
       const { rows: [order] } = await db.query(
-        `SELECT ${routeFields},o.payment_status,o.assigned_rider_id,o.assigned_at FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=$1 FOR UPDATE OF o`, [orderId]);
+        `SELECT ${routeFields},o.payment_status,o.assigned_rider_id,o.assigned_at
+         FROM dispatch_offers h JOIN orders o ON o.id=h.order_id JOIN restaurants r ON r.id=o.restaurant_id
+         WHERE h.id=$1 AND h.rider_id=$2 FOR UPDATE OF o`, [offerId,riderId]);
+      if (!order) throw new HttpError(404, 'OFFER_NOT_FOUND');
+      const orderId = fields.orderId = order.id;
       const { rows: [rider] } = await db.query(
         'SELECT is_available,capacity,active_load FROM riders WHERE id=$1 FOR UPDATE', [riderId]);
       const { rows: [offer] } = await db.query(
@@ -34,19 +34,18 @@ export async function acceptOffer({ pool, locations, logger }, riderId, offerId)
       if (order.status !== 'READY') conflict('INVALID_ORDER_STATE');
       if (order.payment_status !== 'SUCCESS') conflict('PAYMENT_REQUIRED');
       if (!rider.is_available) conflict('RIDER_UNAVAILABLE');
-      const { rows: [load] } = await db.query(
-        `SELECT count(*)::int AS actual FROM orders WHERE assigned_rider_id=$1
-         AND status NOT IN ('DELIVERED','CANCELLED')`, [riderId]);
-      if (load.actual !== rider.active_load) conflict('RIDER_LOAD_INCONSISTENT');
+      const { rows: active } = await db.query(
+        `SELECT ${routeFields} FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+         WHERE o.assigned_rider_id=$1 AND o.status NOT IN ('DELIVERED','CANCELLED') LIMIT $2`,
+        [riderId,rider.active_load+1]);
+      if (active.length !== rider.active_load) conflict('RIDER_LOAD_INCONSISTENT');
       if (rider.active_load >= rider.capacity) conflict('RIDER_CAPACITY_EXCEEDED');
       const location = await bounded(locations.getRiderLocation(riderId), 350)
         .catch(() => { throw new HttpError(503, 'LOCATION_SERVICE_UNAVAILABLE'); });
       if (!location?.online) conflict('RIDER_OFFLINE');
 
-      if (load.actual===1) {
-        const { rows:[partner] }=await db.query(
-          `SELECT ${routeFields} FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
-           WHERE o.assigned_rider_id=$1 AND o.status NOT IN ('DELIVERED','CANCELLED')`,[riderId]);
+      if (active.length===1) {
+        const [partner]=active;
         const plan=planPair(order,partner,location);
         if (!plan?.compatible) conflict('ROUTE_INCOMPATIBLE');
         fields.batched=true;

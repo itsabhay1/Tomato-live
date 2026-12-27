@@ -1,3 +1,4 @@
+import { performanceWindow } from './infra/performance.js';
 import pino from 'pino';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
@@ -17,6 +18,7 @@ const logger = pino({
       field => [field, '*.' + field, 'req.body.' + field, 'res.body.' + field])],
 });
 const connections = createConnections(env, logger);
+connections.metrics = performanceWindow(connections.pool, logger);
 let closing = false;
 const locations = createLocationService({ ...connections, env, logger });
 const stopCleanup = startCleanup(locations, env, logger);
@@ -31,6 +33,7 @@ const server = app.listen(env.PORT, error => {
     return;
   }
   dispatch = startDispatch({ ...connections, env, logger, locations });
+  connections.metrics.start(dispatch.queue);
   expiry.start();
   logger.info({ port: env.PORT }, 'Listening');
 });
@@ -38,6 +41,7 @@ const server = app.listen(env.PORT, error => {
 async function shutdown() {
   if (closing) return;
   closing = true;
+  connections.metrics.stop();
   logger.info('Shutting down');
   setTimeout(() => process.exit(1), 10000).unref();
   try {

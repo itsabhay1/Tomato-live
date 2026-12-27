@@ -301,3 +301,30 @@ it('stops polling and drains worker connections',async()=>{
   expect((await event()).attempt_count).toBe(0);
   expect(f.pool.idleCount).toBe(f.pool.totalCount);
 });
+
+it('leaves riders outside the first ranked pair unlocked', async()=>{
+  await Promise.all([online(),second(),ping(f.base,a.riders[2],{...a.origin,lat:a.origin.lat+.004})]);
+  const read=f.locations.readLocations;
+  let unlocked;
+  f.locations.readLocations=async ids=>{
+    unlocked=await f.rows('SELECT id FROM riders FOR UPDATE SKIP LOCKED');
+    return read(ids);
+  };
+  const id=await seed();
+  const {offer}=await dispatchOrder(f,id);
+  expect(offer.rider_id).toBe(rider.id);
+  expect(unlocked).toEqual([{id:a.riders[2].id}]);
+});
+
+it('expands past an invalidated pair without double reserving under contention',async()=>{
+  await Promise.all([online(),second(),ping(f.base,a.riders[2],{...a.origin,lat:a.origin.lat+.004})]);
+  const find=f.locations.findNearbyRiders;
+  f.locations.findNearbyRiders=async (...args)=>{
+    const ranked=await find(...args);
+    await f.pool.query('UPDATE riders SET is_available=false WHERE id<>$1',[a.riders[2].id]);
+    return ranked;
+  };
+  const id=await seed();
+  await Promise.all([dispatchOrder(f,id),dispatchOrder(f,id)]);
+  expect(await offers()).toMatchObject([{rider_id:a.riders[2].id}]);
+});

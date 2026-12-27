@@ -168,3 +168,13 @@ it('provisions the full competition batch with verifiable tokens and no admins o
   expect((await pool.query("SELECT id FROM users WHERE role='ADMIN'")).rowCount).toBe(0);
   expect(redisAccess).not.toHaveBeenCalled();
 }, 30000);
+
+it('chunks 410 actors into four bulk writes on a single transaction client',async()=>{
+  const client=await pool.connect();
+  const spy=vi.spyOn(client,'query');
+  client.release();
+  try {
+    await post({riders:100,restaurants:10,customers:300}).expect(200);
+    expect(spy.mock.calls.filter(([sql])=>String(sql).includes('INSERT INTO users')).length).toBe(4);
+  } finally { spy.mockRestore(); }
+});

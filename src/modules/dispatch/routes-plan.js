@@ -6,31 +6,37 @@ const drop = o => ({lat:o.delivery_latitude,lng:o.delivery_longitude});
 // At most two outstanding pickups, followed by the two drops. Stable ties by ID.
 export function planPair(a,b,location) {
   const pair = [a,b].sort((x,y)=>x.id.localeCompare(y.id));
-  const pickups = pair.filter(o=>o.status==='READY');
-  if ([location,...pair.flatMap(o=>[pickup(o),drop(o)])].some(p=>distanceKm(p,p)===null)) return null;
+  // Points 0,1 are pickups, 2,3 are drops and 4 is the current rider.
+  // Each undirected leg is evaluated once across all feasible sequences.
+  const points = [...pair.map(pickup), ...pair.map(drop), location];
+  const km = Array.from({length:5},()=>Array(5).fill(0));
+  for (let i=1;i<5;i++) for (let j=0;j<i;j++) {
+    const distance=distanceKm(points[i],points[j]);
+    if (distance===null) return null;
+    km[i][j]=km[j][i]=distance;
+  }
+  const pickups=[0,1].filter(i=>pair[i].status==='READY');
+  const solo=pair.map((o,i)=>o.status==='READY'?km[4][i]+km[i][i+2]:km[4][i+2]);
   let best;
-  for (const stops of pickups.length===2?[pickups,[...pickups].reverse()]:[pickups]) {
-    for (const drops of [pair,[...pair].reverse()]) {
-      let point=location, km=0, detour=0;
-      const distances=new Map();
-      for (const o of stops) {
-        km+=distanceKm(point,pickup(o));
-        point=pickup(o);
+  for (const stops of pickups.length===2?[pickups,[1,0]]:[pickups]) {
+    let point=4, travel=0;
+    for (const stop of stops) {
+      travel+=km[point][stop];
+      point=stop;
+    }
+    for (const first of [0,1]) {
+      const last=1-first;
+      const firstKm=travel+km[point][first+2];
+      const total=firstKm+km[2][3];
+      const detour=Math.max(0,firstKm-solo[first],total-solo[last]);
+      const score=total+detour;
+      if (!best || score<best.score) {
+        const distances=new Map([[pair[first].id,firstKm],[pair[last].id,total]]);
+        best={score,detour,distances,pickups:stops.length};
       }
-      for (const o of drops) {
-        km+=distanceKm(point,drop(o));
-        point=drop(o);
-        distances.set(o.id,km);
-        const solo=o.status==='READY'?distanceKm(location,pickup(o))+distanceKm(pickup(o),point)
-          :distanceKm(location,point);
-        detour=Math.max(detour,km-solo);
-      }
-      const score=km+detour;
-      if (!best || score<best.score) best={score,detour,distances,pickups:stops.length};
     }
   }
-  best.compatible=best.detour<=3 && distanceKm(drop(a),drop(b))<=3 &&
-    (pickups.length<2 || distanceKm(pickup(a),pickup(b))<=2);
+  best.compatible=best.detour<=3 && km[2][3]<=3 && (pickups.length<2 || km[0][1]<=2);
   return best;
 }
 
@@ -48,8 +54,9 @@ export async function pressure(pool,order,supply,radius) {
   const {rows}=await pool.query(`WITH sample AS MATERIALIZED (
     SELECT restaurant_id FROM orders WHERE status='READY' AND payment_status='SUCCESS'
       AND assigned_rider_id IS NULL ORDER BY id LIMIT 500)
-    SELECT latitude AS lat, longitude AS lng FROM sample JOIN restaurants ON id=restaurant_id`);
-  const demand=rows.filter(p=>distanceKm(pickup(order),p)<=radius).length;
+    SELECT latitude AS lat,longitude AS lng,count(*)::int AS orders
+    FROM sample JOIN restaurants ON id=restaurant_id GROUP BY id`);
+  const demand=rows.reduce((sum,p)=>sum+(distanceKm(pickup(order),p)<=radius?p.orders:0),0);
   const ratio=Math.min(10,demand/Math.max(1,supply));
   return {demand,supply,ratio,surge:demand>=3 && ratio>=2};
 }

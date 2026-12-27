@@ -13,8 +13,10 @@ async function lockOrder(db, orderId) {
   return eligible(order);
 }
 
-async function reserve({ pool, locations, env }, orderId, candidates, order, surge) {
+async function reserve({ pool, locations, env, metrics }, orderId, candidates, order, surge) {
+  const queued = performance.now();
   return transaction(pool, async db => {
+    metrics?.observe('checkoutAndBeginMs',performance.now()-queued);
     if (!await lockOrder(db, orderId)) return { outcome: 'ineligible' };
     const existing = await db.query(
       "SELECT id FROM dispatch_offers WHERE order_id=$1 AND status IN ('PENDING','ACCEPTED') LIMIT 1",
@@ -24,7 +26,9 @@ async function reserve({ pool, locations, env }, orderId, candidates, order, sur
     const ids = candidates.map(r => r.rider_id);
     // Lock in UUID order, then take a NEW statement snapshot. An earlier holder
     // can have inserted an offer without ever changing the rider row.
+    const lockStart = performance.now();
     await db.query('SELECT id FROM riders WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids]);
+    metrics?.observe("riderLockMs", performance.now()-lockStart);
     const { rows } = await db.query(
       `SELECT id FROM riders r WHERE id=ANY($1::uuid[]) AND is_available
          AND capacity-active_load > (
@@ -47,16 +51,17 @@ async function reserve({ pool, locations, env }, orderId, candidates, order, sur
       fresh[i].lat === r.lat && fresh[i].lng === r.lng);
     if (!match) return { outcome: 'retry' };
     const { rows: [offer] } = await db.query(
-      `WITH stamp AS (SELECT clock_timestamp() AS t)
+      `WITH stamp AS (SELECT clock_timestamp() AS t), offered AS (
        INSERT INTO dispatch_offers (order_id,rider_id,status,created_at,expires_at)
        SELECT $1,$2,'PENDING',t,t+$3 * interval '1 second' FROM stamp
        ON CONFLICT (order_id) WHERE status='PENDING' DO NOTHING
-       RETURNING id,rider_id,created_at,expires_at`,
+       RETURNING id,rider_id,created_at,expires_at), disarm AS (
+         UPDATE outbox_events SET dispatch_check_at=NULL WHERE aggregate_id=$1
+         AND event_type='ORDER_READY' AND dispatch_check_at IS NOT NULL AND EXISTS (SELECT FROM offered)
+       ) SELECT * FROM offered`,
       [orderId, match.rider_id, env.DISPATCH_OFFER_TTL_SECONDS]);
     if (!offer) return { outcome: 'duplicate' };
-    await db.query(
-      `UPDATE outbox_events SET dispatch_check_at=NULL
-       WHERE aggregate_id=$1 AND event_type='ORDER_READY' AND dispatch_check_at IS NOT NULL`, [orderId]);
+
     return { outcome: 'offered', offer };
   });
 }
@@ -80,9 +85,16 @@ export async function dispatchOrder(deps, orderId) {
   const candidates = await locations.findNearbyRiders(
     { lat: order.latitude, lng: order.longitude }, { orderId });
   const discoveryMs = performance.now() - start;
-  const signal=await pressure(pool,order,candidates.length,deps.env.DISPATCH_SEARCH_RADIUS_KM);
+  const signal=!candidates.length ? { supply:0, noSupply:true } : await pressure(pool,order,candidates.length,deps.env.DISPATCH_SEARCH_RADIUS_KM);
   logger.info({ orderId, ...signal, candidates: candidates.length, discoveryMs }, 'Dispatch candidates');
-  const result = candidates.length ? await reserve(deps, orderId, candidates, order, signal.surge) : { outcome: 'retry' };
+  const ranked = rankRoutes(candidates,candidates.map(c=>c.route).filter(Boolean),order,signal.surge);
+  let result = { outcome:'retry' };
+  // Release the previous subset before expanding, preserving global lock order.
+  for (let i=0; i<ranked.length && result.outcome==='retry'; i+=2) {
+    const started = performance.now();
+    result = await reserve(deps, orderId, ranked.slice(i,i+2), order, signal.surge);
+    deps.metrics?.observe('reserveMs',performance.now()-started);
+  }
   if (result.offer) {
     logger.info({ orderId, riderId: result.offer.rider_id, offerId: result.offer.id,
       readyToOfferMs: result.offer.created_at - order.ready_at }, 'Offer created');

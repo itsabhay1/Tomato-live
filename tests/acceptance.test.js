@@ -282,3 +282,17 @@ it('stops the scheduler and prevents overlapping polls',async()=>{
   await new Promise(resolve=>setTimeout(resolve,150));
   expect((await offers())[0].status).toBe('PENDING');
 });
+
+it('keeps a concurrent acceptance reserved through expiry and cancellation of the other order',async()=>{
+  const second=await dispatch();
+  await expire();
+  await Promise.all([
+    accept(r,second.offer).expect(200),accept(r,second.offer).expect(200),
+    scheduler.poll(),change(f.base,a.shop,id,'CANCELLED')
+  ]);
+  expect(await load()).toBe(1);
+  expect((await offers()).filter(x=>x.status==='ACCEPTED')).toMatchObject([{order_id:second.order}]);
+  await Promise.all([dispatch(),dispatch(),dispatch()]);
+  expect((await offers()).filter(x=>x.status==='PENDING')).toHaveLength(1);
+  expect(await load()).toBe(1);
+});
