@@ -17,7 +17,7 @@ function serialize(row) {
   };
 }
 
-export function ordersRouter(pool, env) {
+export function ordersRouter(pool, env, tracking) {
   const router = Router();
   router.use(authenticate(pool, env), (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -36,6 +36,7 @@ export function ordersRouter(pool, env) {
   router.post('/:id/status', async (req, res) => {
     const input = validate(statusSchema, req.body);
     const order = await changeStatus(pool, req.auth, req.params.id, input);
+    tracking.changed(order.id);
     res.json(serialize(order));
   });
   return router;

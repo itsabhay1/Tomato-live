@@ -19,7 +19,9 @@ export function registerOffers(router, deps) {
       throw new HttpError(400,'INVALID_REQUEST');
     }
     validate(z.strictObject({}).optional(),req.body);
-    res.json(await acceptOffer(deps,id,offerId));
+    const result = await acceptOffer(deps,id,offerId);
+    deps.tracking.changed(result.order_id);
+    res.json(result);
   });
   if (!env.ENABLE_EVAL_ENDPOINTS) return;
   router.get('/:id/offers', (req, res, next) => {

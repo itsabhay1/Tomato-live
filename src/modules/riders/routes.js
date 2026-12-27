@@ -5,9 +5,9 @@ import { validate } from '../auth/credentials.js';
 import { coordinates, riderId } from './validation.js';
 import { registerOffers } from '../dispatch/offers.js';
 
-export function ridersRouter(pool, env, locations, logger) {
+export function ridersRouter(pool, env, locations, logger, tracking) {
   const router = Router();
-  registerOffers(router, { pool, env, locations, logger });
+  registerOffers(router, { pool, env, locations, logger, tracking });
   router.post('/:id/location', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.locals.receipt = locations.receipt();

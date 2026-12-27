@@ -4,6 +4,13 @@ const durations = { s: 1, m: 60, h: 3600, d: 86400 };
 const integer = (min, max, fallback) => z.coerce.number().int().min(min).max(max).default(fallback);
 const queueKey = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const schema = z.object({
+  TRACKING_HEARTBEAT_INTERVAL_MS: integer(250, 60000, 15000),
+  TRACKING_MAX_CONNECTIONS: integer(1, 10000, 1000),
+  TRACKING_MAX_CONNECTIONS_PER_USER: integer(1, 1000, 5),
+  TRACKING_RECONCILE_INTERVAL_MS: integer(250, 60000, 5000),
+  ETA_AVERAGE_SPEED_KMH: z.coerce.number().min(1).max(150).default(20),
+  ETA_ROAD_DISTANCE_MULTIPLIER: z.coerce.number().min(1).max(5).default(1.3),
+  ETA_PICKUP_BUFFER_SECONDS: integer(0, 3600, 120),
   DISPATCH_QUEUE_NAME: queueKey.default('order-dispatch'),
   DISPATCH_QUEUE_PREFIX: queueKey.default('tomato-dispatch'),
   DISPATCH_WORKER_CONCURRENCY: integer(1, 32, 5),

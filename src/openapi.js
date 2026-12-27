@@ -3,6 +3,7 @@ import { orderPaths, orderSchemas } from './modules/orders/openapi.js';
 import { paymentPaths } from './modules/payments/openapi.js';
 import { riderPaths } from './modules/riders/openapi.js';
 import { acceptancePath } from './modules/dispatch/offers.js';
+import { trackingPath, trackingSchema } from './modules/tracking/openapi.js';
 
 function response(status) {
   return {
@@ -21,13 +22,14 @@ function response(status) {
 
 export const spec = {
   openapi: '3.0.3',
-  components: { ...components, schemas: { ...components.schemas, ...orderSchemas } },
+  components: { ...components, schemas: { ...components.schemas, ...orderSchemas, TrackingSnapshot: trackingSchema } },
   info: { title: 'Tomato Live', version: '0.1.0' },
   paths: {
     ...authPaths,
     ...orderPaths,
     ...paymentPaths,
     ...riderPaths,
+    '/api/orders/{id}/track': trackingPath,
     '/api/riders/{id}/offers/{offerId}/accept': acceptancePath,
     '/health': { get: { summary: 'Process liveness', responses: { 200: response('ok') } } },
     '/ready': { get: {

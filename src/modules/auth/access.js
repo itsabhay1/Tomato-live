@@ -15,6 +15,7 @@ export function authenticate(pool, env) {
     const { user, profile } = actor;
     req.auth = Object.freeze({ userId: user.id, role: user.role, profileId: user.profile_id });
     res.locals.identity = { user, profile };
+    res.locals.expiresAt = token.exp * 1000;
     next();
   };
 }

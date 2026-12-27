@@ -5,7 +5,7 @@ import { verifySignature } from './signature.js';
 import { parsePayment } from './validation.js';
 import { processPayment } from './service.js';
 
-export function paymentsRouter(pool, env) {
+export function paymentsRouter(pool, env, tracking) {
   const router = Router();
   router.post('/webhook', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -18,6 +18,7 @@ export function paymentsRouter(pool, env) {
     const event = parsePayment(bytes);
     const hash = createHash('sha256').update(bytes).digest('hex');
     await processPayment(pool, event, hash);
+    tracking.changed(event.data.order_id);
     res.json({ received: true });
   });
   return router;

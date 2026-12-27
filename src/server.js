@@ -41,7 +41,7 @@ async function shutdown() {
   setTimeout(() => process.exit(1), 10000).unref();
   try {
     const http = server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
-    await Promise.all([http, stopCleanup(), expiry.stop(), dispatch?.close()]);
+    await Promise.all([http, app.locals.tracking.close(), stopCleanup(), expiry.stop(), dispatch?.close()]);
     await connections.close();
     logger.info('Shutdown complete');
   } catch {

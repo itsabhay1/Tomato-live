@@ -13,10 +13,13 @@ import { ridersRouter } from './modules/riders/routes.js';
 import { offersPath } from './modules/dispatch/offers.js';
 import { createLocationService } from './modules/riders/service.js';
 import { HttpError } from './errors.js';
+import { createTracking } from './modules/tracking/service.js';
 
 export function createApp({ pool, redis, env, logger, isClosing = () => false,
   locations = createLocationService({ pool, redis, env, logger }) }) {
   const app = express();
+  const tracking = createTracking({pool, redis, env, logger, locations});
+  app.locals.tracking = tracking;
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
   app.use((req, res, next) => {
     const id = randomUUID();
@@ -40,13 +43,14 @@ export function createApp({ pool, redis, env, logger, isClosing = () => false,
     next();
   });
   // The webhook authenticates original bytes before any JSON parsing.
-  app.use('/api/payments', paymentsRouter(pool, env));
-  app.use('/api/riders', ridersRouter(pool, env, locations, logger));
+  app.use('/api/payments', paymentsRouter(pool, env, tracking));
+  app.use('/api/riders', ridersRouter(pool, env, locations, logger, tracking));
   app.use(express.json({ limit: '100kb' }));
   if (enabled) app.post(path, evaluationEndpoint(pool, env));
   app.use(healthRouter({ pool, redis, isClosing }));
   app.use('/api/auth', authRouter(pool, env));
-  app.use('/api/orders', ordersRouter(pool, env));
+  app.get('/api/orders/:id/track', ...tracking.route);
+  app.use('/api/orders', ordersRouter(pool, env, tracking));
   app.get('/docs/openapi.json', (req, res) => res.json(spec));
   app.use('/docs', swagger.serveFiles(spec), swagger.setup(spec));
   app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND' } }));

@@ -71,6 +71,7 @@ export async function dispatchFixture({ config, logger, production = false } = {
   }
   async function close() {
     try {
+      await app.locals.tracking.close();
       await Promise.all([...publishers].map(p => p.stop()));
       await Promise.all([...workers].map(w => w.close()));
       await Promise.all([...queues].map(q => q.close()));
