@@ -1,4 +1,5 @@
-import { get } from 'node:http';
+import { get as httpGet } from 'node:http';
+import { get as httpsGet } from 'node:https';
 import { until } from './dispatch-fixture.js';
 
 export async function stream(base,id,actor,{pause=false,onEvent=()=>{}}={}) {
@@ -6,6 +7,7 @@ export async function stream(base,id,actor,{pause=false,onEvent=()=>{}}={}) {
   const events=[];
   let ended=false, headersMs, comments=0, raw='';
   const response=await new Promise((resolve,reject)=>{
+    const get = new URL(base).protocol === 'https:' ? httpsGet : httpGet;
     const req=get(base+'/api/orders/'+id+'/track',{
       agent:false,headers:{Authorization:'Bearer '+actor.token},
     },res=>{
